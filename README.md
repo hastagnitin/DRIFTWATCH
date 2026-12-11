@@ -198,7 +198,9 @@ Create a `.env` file in your project root (copy from `.env.example`):
 ```env
 # Required
 AWS_DEFAULT_REGION=ap-south-1
-TF_STATE_PATH=terraform/terraform.tfstate
+# For a local state file, use: terraform/terraform.tfstate
+# For the S3 backend configured in terraform/main.tf, use:
+TF_STATE_PATH=s3://driftwatch-state-nitin-007/terraform.tfstate
 
 # Optional: Use a named AWS CLI profile instead of env vars
 # AWS_PROFILE=prod-profile
@@ -274,7 +276,7 @@ Tip: run 'driftwatch remediate <resource_id>' to fix a specific resource.
 
 | Flag | Description |
 |------|-------------|
-| `--state` | Path to Terraform state file (default: `terraform/terraform.tfstate`) |
+| `--state` | Local path or `s3://bucket/key` for Terraform state (defaults to `TF_STATE_PATH`, then `terraform/terraform.tfstate`) |
 | `--region` | AWS region (falls back to `AWS_DEFAULT_REGION`) |
 | `--profile` | Named AWS CLI profile |
 | `--fail-on` | Severity threshold for non-zero exit: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
@@ -283,6 +285,8 @@ Tip: run 'driftwatch remediate <resource_id>' to fix a specific resource.
 | `--allow-partial` | Continue scanning if some AWS services fail to respond |
 
 > **CI Gate note:** If the state file is missing, corrupted, or AWS auth fails, `driftwatch scan` exits with code `1` immediately — no false-green builds.
+
+For S3 state, ensure `TF_STATE_PATH` matches the configured Terraform backend and the AWS identity can read that object (`s3:GetObject`). The object must exist; run Terraform initialization and apply your infrastructure before scanning a new backend.
 
 ---
 
