@@ -246,4 +246,57 @@ def test_explain_with_404_fallback(monkeypatch):
     assert len(attempts) >= 2
 
 
+def test_explain_uses_available_model_by_default(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-mock-key")
+    attempts = []
+
+    class MockResponse:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices": [{"message": {"content": "Analysis generated."}}]}
+
+    def mock_post(url, json, headers, timeout):
+        attempts.append(json["model"])
+        return MockResponse()
+
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.setattr("requests.post", mock_post)
+    explanation = get_drift_explanation("aws_instance", "i-test", {}, "MODIFIED")
+
+    assert explanation == "Analysis generated."
+    assert attempts == ["openai/gpt-oss-20b"]
+
+
+def test_explain_falls_back_when_model_is_unavailable(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-mock-key")
+    attempts = []
+
+    class MockUnavailableResponse:
+        status_code = 400
+        def raise_for_status(self):
+            import requests
+            raise requests.exceptions.HTTPError(response=self)
+        def json(self):
+            return {"error": {"message": "The model is not available for your account."}}
+
+    class MockSuccessResponse:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices": [{"message": {"content": "Fallback analysis generated."}}]}
+
+    def mock_post(url, json, headers, timeout):
+        attempts.append(json["model"])
+        if len(attempts) == 1:
+            return MockUnavailableResponse()
+        return MockSuccessResponse()
+
+    monkeypatch.setenv("GROQ_MODEL", "unavailable-model")
+    monkeypatch.setattr("requests.post", mock_post)
+    explanation = get_drift_explanation("aws_instance", "i-test", {}, "MODIFIED")
+
+    assert explanation == "Fallback analysis generated."
+    assert attempts == ["unavailable-model", "openai/gpt-oss-20b"]
+
 
