@@ -31,6 +31,21 @@ def test_cli_scan_success_no_drift(tmp_path, monkeypatch):
     assert "No drift detected" in result.stdout
 
 
+def test_cli_scan_uses_state_path_from_environment(monkeypatch):
+    state_uri = "s3://driftwatch-state/terraform.tfstate"
+    requested_states = []
+    monkeypatch.setenv("TF_STATE_PATH", state_uri)
+    monkeypatch.setattr(
+        "driftwatch.cli._run_scan",
+        lambda state, *args, **kwargs: requested_states.append(state) or ([], 0),
+    )
+
+    result = runner.invoke(app, ["scan", "--region", "ap-south-1"])
+
+    assert result.exit_code == 0, result.stdout
+    assert requested_states == [state_uri]
+
+
 @pytest.mark.parametrize("output", ["text", "json"])
 @pytest.mark.parametrize("threshold", ["LOW", "MEDIUM", "HIGH", "CRITICAL"])
 def test_clean_scan_never_trips_fail_on(monkeypatch, output, threshold):
