@@ -88,7 +88,7 @@ def save_drift_to_db(drift_results: list):
         return
 
     try:
-        import psycopg2  # noqa: F401
+        import psycopg2              
     except ImportError:
         print("⚠️ PostgreSQL credentials provided, but 'psycopg2' is not installed. Run 'pip install driftwatch-cli[postgres]' to enable database logging.")
         return

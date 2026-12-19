@@ -1,5 +1,8 @@
 import json
 
+DEFAULT_STATE_PATH = "s3://driftwatch-state-nitin-007/terraform.tfstate"
+
+
 class StateResourceDict(dict):
     """Resource dictionary keyed by (resource_type, resource_id) to prevent collisions.
 

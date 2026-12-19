@@ -80,11 +80,11 @@ def fetch_live_s3_buckets(region: str, profile: str = None) -> dict:
                 except ClientError as ce:
                     error_code = ce.response.get("Error", {}).get("Code", "")
                     if error_code == "NoSuchTagSet":
-                        # Bucket genuinely has no tags
+                                                      
                         tags_dict = {}
                         name = bucket_name
                     else:
-                        # Access denied, throttle, or transient error — mark as incomplete
+                                                                                          
                         print(f"Warning: Could not fetch tags for S3 bucket '{bucket_name}' (code={error_code}): {ce}", file=sys.stderr)
                         tags_dict = {}
                         name = bucket_name
@@ -130,7 +130,7 @@ def fetch_live_security_groups(region: str, profile: str = None) -> dict:
                     ipv6_cidrs = [ip.get("CidrIpv6") for ip in perm.get("Ipv6Ranges", []) if ip.get("CidrIpv6")]
                     prefix_ids = [p.get("PrefixListId") for p in perm.get("PrefixListIds", []) if p.get("PrefixListId")]
                     sg_refs = [g.get("GroupId") for g in perm.get("UserIdGroupPairs", []) if g.get("GroupId")]
-                    # Include rule if it has any source type
+                                                            
                     if cidrs or ipv6_cidrs or prefix_ids or sg_refs:
                         ingress_rules.append({
                             "from_port": perm.get("FromPort", 0),
@@ -245,7 +245,7 @@ def fetch_live_iam_roles(region: str, profile: str = None) -> dict:
                 if role_name.startswith("AWSServiceRoleFor") or role.get("Path", "").startswith("/aws-service-role/"):
                     continue
 
-                # F3: Paginate attached policies properly
+                                                         
                 attached_policies = []
                 try:
                     policy_paginator = iam.get_paginator("list_attached_role_policies")
@@ -258,7 +258,7 @@ def fetch_live_iam_roles(region: str, profile: str = None) -> dict:
                     print(f"Warning: Could not list attached policies for role '{role_name}': {e}", file=sys.stderr)
                     attached_policies = []
 
-                # F3: Fetch trust policy (AssumeRolePolicyDocument)
+                                                                   
                 assume_role_policy = {}
                 raw_trust = role.get("AssumeRolePolicyDocument")
                 if raw_trust:
@@ -270,7 +270,7 @@ def fetch_live_iam_roles(region: str, profile: str = None) -> dict:
                     elif isinstance(raw_trust, dict):
                         assume_role_policy = raw_trust
 
-                # F3: Fetch inline policies
+                                           
                 inline_policies = {}
                 try:
                     inline_paginator = iam.get_paginator("list_role_policies")
@@ -304,16 +304,19 @@ def fetch_live_iam_roles(region: str, profile: str = None) -> dict:
 
 _cost_cache = {}
 _cost_details_cache = {}
+_reported_cost_errors = set()
 
 def clear_cost_cache():
     global _cost_cache, _cost_details_cache
     _cost_cache.clear()
     _cost_details_cache.clear()
+    _reported_cost_errors.clear()
 
 def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
-    """Fetch 30-day unblended cost for a given resource from AWS Cost Explorer.
+    """Fetch up to 14 days of resource-level unblended cost from AWS Cost Explorer.
 
-    Queries all returned periods across the 30-day UTC window, handles pagination,
+    Resource-level Cost Explorer queries are limited to the last 14 days.
+    Queries all returned periods, handles pagination,
     and returns structured details distinguishing 'available', 'no_data', and 'unavailable'.
     """
     cache_key = (resource_id, profile)
@@ -322,11 +325,11 @@ def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
 
     now_utc = datetime.now(timezone.utc).date()
     end_date = now_utc.strftime("%Y-%m-%d")
-    start_date = (now_utc - timedelta(days=30)).strftime("%Y-%m-%d")
+    start_date = (now_utc - timedelta(days=14)).strftime("%Y-%m-%d")
 
     params = {
         "TimePeriod": {"Start": start_date, "End": end_date},
-        "Granularity": "MONTHLY",
+        "Granularity": "DAILY",
         "Metrics": ["UnblendedCost"],
         "Filter": {
             "Dimensions": {
@@ -343,7 +346,7 @@ def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
         has_cost_entry = False
 
         while True:
-            response = client.get_cost_and_usage(**params)
+            response = client.get_cost_and_usage_with_resources(**params)
             results_by_time = response.get("ResultsByTime", [])
             for period in results_by_time:
                 periods_found += 1
@@ -364,7 +367,7 @@ def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
                 "status": "no_data",
                 "start_date": start_date,
                 "end_date": end_date,
-                "period_days": 30,
+                "period_days": 14,
                 "periods_counted": periods_found,
                 "error": None
             }
@@ -374,7 +377,7 @@ def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
                 "status": "available",
                 "start_date": start_date,
                 "end_date": end_date,
-                "period_days": 30,
+                "period_days": 14,
                 "periods_counted": periods_found,
                 "error": None
             }
@@ -382,13 +385,16 @@ def get_resource_cost_details(resource_id: str, profile: str = None) -> dict:
         _cost_details_cache[cache_key] = details
         return details
     except Exception as e:
-        print(f"Failed to fetch cost for {resource_id}: {e}", file=sys.stderr)
+        error_key = (type(e).__name__, str(e))
+        if error_key not in _reported_cost_errors:
+            print(f"Cost Explorer resource-level lookup unavailable: {e}", file=sys.stderr)
+            _reported_cost_errors.add(error_key)
         details = {
             "cost": None,
             "status": "unavailable",
             "start_date": start_date,
             "end_date": end_date,
-            "period_days": 30,
+            "period_days": 14,
             "periods_counted": 0,
             "error": str(e)
         }

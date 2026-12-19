@@ -3,6 +3,7 @@ import re
 import sys
 import time
 import json
+import hashlib
 import requests
 
 SENSITIVE_KEY_PATTERN = re.compile(
@@ -14,6 +15,7 @@ AWS_KEY_PATTERN = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 PRIVATE_IP_PATTERN = re.compile(
     r"\b(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?:/\d{1,2})?\b"
 )
+_rejected_groq_key_fingerprints = set()
 
 def sanitize_value(val):
     if isinstance(val, str):
@@ -81,6 +83,9 @@ def get_drift_explanation(resource_type: str, resource_id: str, diff_data: dict,
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
 
     if not api_key:
+        return ""
+    key_fingerprint = hashlib.sha256(api_key.encode("utf-8")).digest()
+    if key_fingerprint in _rejected_groq_key_fingerprints:
         return ""
 
     url = "https://api.groq.com/openai/v1/chat/completions"
@@ -164,6 +169,13 @@ def get_drift_explanation(resource_type: str, resource_id: str, diff_data: dict,
                     pass
 
                 error_lower = err_msg.lower()
+                if status_code in (401, 403) or "invalid api key" in error_lower or "unauthorized" in error_lower:
+                    _rejected_groq_key_fingerprints.add(key_fingerprint)
+                    print(
+                        "AI summaries disabled: Groq rejected GROQ_API_KEY. Set a valid key to enable them.",
+                        file=sys.stderr,
+                    )
+                    return ""
                 model_unavailable = (
                     status_code in (400, 404)
                     and "model" in error_lower
