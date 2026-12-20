@@ -3,7 +3,7 @@
 > **TL;DR** — DriftWatch catches when someone (or something) changed your AWS infrastructure outside of Terraform, tells you how risky it is, and helps you fix it — in one CLI.
 
 [![PyPI version](https://img.shields.io/pypi/v/driftwatch-cli?style=flat-square&color=blue&cacheSeconds=300)](https://pypi.org/project/driftwatch-cli/)
-[![Downloads](https://img.shields.io/pypi/dm/driftwatch-cli?style=flat-square&color=green)](https://pypi.org/project/driftwatch-cli/)
+[![PyPI Downloads](https://static.pepy.tech/personalized-badge/driftwatch-cli?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/driftwatch-cli)
 [![Python versions](https://img.shields.io/pypi/pyversions/driftwatch-cli?style=flat-square)](https://pypi.org/project/driftwatch-cli/)
 [![License](https://img.shields.io/pypi/l/driftwatch-cli?style=flat-square)](https://github.com/hastagnitin/driftwatch/blob/main/LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/hastagnitin/driftwatch?style=flat-square)](https://github.com/hastagnitin/driftwatch/commits/main)
