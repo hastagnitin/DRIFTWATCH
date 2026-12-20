@@ -39,15 +39,14 @@ You run DriftWatch as a Kubernetes CronJob. Every Monday morning, you get a Slac
 # 1. Install
 python -m pip install driftwatch-cli
 
-# 2. Set your region and state file path
+# 2. Set your region (state defaults to the S3 backend in terraform/main.tf)
 export AWS_DEFAULT_REGION=ap-south-1
-export TF_STATE_PATH=terraform/terraform.tfstate
 
 # 3. Make sure AWS credentials are configured
 aws sts get-caller-identity    # should return your account ID
 
-# 4. Run your first scan
-driftwatch scan --region ap-south-1 --state terraform/terraform.tfstate
+# 4. Run your first scan (uses the configured S3 state by default)
+driftwatch scan
 
 # 5. Explain a drifted resource
 driftwatch explain sg-0123456789abcdef0 --region ap-south-1
@@ -263,7 +262,7 @@ Scan time: 2026-09-19 14:32:01 | Resources scanned: 14
 
 [UNMANAGED] aws_instance: i-0deadbeef1234567
   Type: t3.medium (created manually in console)
-  Severity: HIGH | Cost: +$28.34/month (untracked)
+  Severity: HIGH | Cost: +$13.22 (last 14 days, untracked)
   AI Analysis: This instance is running but not tracked in Terraform state.
                It will not be managed, patched, or destroyed by your IaC pipeline.
 
@@ -276,7 +275,7 @@ Tip: run 'driftwatch remediate <resource_id>' to fix a specific resource.
 
 | Flag | Description |
 |------|-------------|
-| `--state` | Local path or `s3://bucket/key` for Terraform state (defaults to `TF_STATE_PATH`, then `terraform/terraform.tfstate`) |
+| `--state` | Local path or `s3://bucket/key` for Terraform state (defaults to `TF_STATE_PATH`, then the S3 backend configured in `terraform/main.tf`) |
 | `--region` | AWS region (falls back to `AWS_DEFAULT_REGION`) |
 | `--profile` | Named AWS CLI profile |
 | `--fail-on` | Severity threshold for non-zero exit: `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
