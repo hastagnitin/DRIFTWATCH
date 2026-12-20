@@ -46,6 +46,20 @@ def test_cli_scan_uses_state_path_from_environment(monkeypatch):
     assert requested_states == [state_uri]
 
 
+def test_cli_scan_defaults_to_configured_s3_state(monkeypatch):
+    requested_states = []
+    monkeypatch.delenv("TF_STATE_PATH", raising=False)
+    monkeypatch.setattr(
+        "driftwatch.cli._run_scan",
+        lambda state, *args, **kwargs: requested_states.append(state) or ([], 0),
+    )
+
+    result = runner.invoke(app, ["scan", "--region", "ap-south-1"])
+
+    assert result.exit_code == 0, result.stdout
+    assert requested_states == ["s3://driftwatch-state-nitin-007/terraform.tfstate"]
+
+
 @pytest.mark.parametrize("output", ["text", "json"])
 @pytest.mark.parametrize("threshold", ["LOW", "MEDIUM", "HIGH", "CRITICAL"])
 def test_clean_scan_never_trips_fail_on(monkeypatch, output, threshold):
@@ -133,7 +147,7 @@ def test_cli_scan_with_unmanaged_ec2_and_cost(monkeypatch, tmp_path):
 
     result = runner.invoke(app, ["scan", "--region", "ap-south-1", "--state", str(state_file)])
     assert result.exit_code == 0
-    assert "Cost: +$25.50/month" in result.stdout
+    assert "Cost: +$25.50 (last 14 days, untracked)" in result.stdout
 
 def test_cli_scan_with_gate_failure(monkeypatch, tmp_path):
     mock_results = [
@@ -613,7 +627,7 @@ def test_cli_scan_modified_resource_no_cost_data(monkeypatch, tmp_path):
 
     result = runner.invoke(app, ["scan", "--region", "ap-south-1", "--state", str(state_file)])
     assert result.exit_code == 0
-    assert "Estimated 30d Cost: no cost data" in result.stdout
+    assert "14-day Cost: no cost data" in result.stdout
 
 
 def test_cli_scan_all_aws_fetches_fail_exits_nonzero(tmp_path, monkeypatch):
