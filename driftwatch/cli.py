@@ -58,7 +58,7 @@ def version_callback(value: bool):
             try:
                 from driftwatch import __version__ as ver
             except Exception:
-                ver = "3.0.4"
+                ver = "3.0.5"
         typer.echo(f"driftwatch-cli version {ver}")
         raise typer.Exit()
 
