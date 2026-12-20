@@ -5,7 +5,7 @@ from drift_engine.models import (
     MONITORED_ATTRIBUTES,
     ATTRIBUTE_SEVERITY
 )
-from drift_engine.tf_parser import load_terraform_state
+from drift_engine.tf_parser import DEFAULT_STATE_PATH, load_terraform_state
 from drift_engine.aws_client import (
     fetch_live_ec2_instances,
     fetch_live_s3_buckets,
@@ -64,7 +64,7 @@ def normalize_sg_rules(rules) -> list:
                 'security_groups': sg_refs
             })
 
-    # F17: Merge rules with the same protocol/port by unioning source ranges
+
     merged = {}
     for rule in normalized:
         key = (rule['from_port'], rule['to_port'], rule['protocol'])
@@ -77,7 +77,7 @@ def normalize_sg_rules(rules) -> list:
         else:
             merged[key] = rule.copy()
 
-    # Deduplicate and convert tuples back to lists for comparison
+
     final_rules = []
     for rule in merged.values():
         rule_copy = rule.copy()
@@ -87,7 +87,7 @@ def normalize_sg_rules(rules) -> list:
         rule_copy['security_groups'] = list(rule_copy['security_groups'])
         final_rules.append(rule_copy)
 
-    # Sort by port/protocol for deterministic comparison
+
     final_rules.sort(key=lambda r: (r.get('from_port') or 0, r.get('to_port') or 0, r.get('protocol') or ''))
     return final_rules
 
@@ -175,7 +175,7 @@ def detect_drift(tf_state_path: str, region: str, profile: str = None, allow_par
         if not allow_partial:
             raise RuntimeError(f"Failed to fetch live AWS resources for: {', '.join(sorted(failed_types))}. Pass --allow-partial to scan healthy services anyway.")
 
-    # F5: Re-key live resources by (type, id) to prevent cross-type collisions
+
     live_resources = {
         **_rekey_live(live_ec2),
         **_rekey_live(live_s3),
@@ -185,7 +185,7 @@ def detect_drift(tf_state_path: str, region: str, profile: str = None, allow_par
         **_rekey_live(live_iam),
     }
 
-    # Ensure all TF resources are keyed by (type, id)
+
     canonical_tf = {}
     for k, v in tf_resources.items():
         if isinstance(k, tuple) and len(k) == 2:
@@ -269,7 +269,7 @@ def get_severity(r_type: str, d_type: DriftType, diff: dict = None) -> str:
     return "MEDIUM"
 
 if __name__ == "__main__":
-    state_file = os.environ.get("TF_STATE_PATH", "terraform/terraform.tfstate")
+    state_file = os.environ.get("TF_STATE_PATH", DEFAULT_STATE_PATH)
     scan_region = os.environ.get("AWS_DEFAULT_REGION", "ap-south-1")
     print(f"Executing DriftWatch Engine on {state_file} ({scan_region})...")
     drift_items, scanned = detect_drift(state_file, scan_region)
