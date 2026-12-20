@@ -14,7 +14,7 @@ resource "aws_instance" "web_servers" {
   count         = 3
   ami           = "ami-0c2af51e265bd5e0e"
   instance_type = "t3.micro"
-  
+
   tags = {
     Name = "DriftWatch-Test-${count.index + 1}"
   }
@@ -37,7 +37,7 @@ resource "aws_security_group" "drift_test_sg" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["10.0.0.0/8"]  # Restrict SSH to internal network only
+    cidr_blocks = ["10.0.0.0/8"]
   }
 
   egress {
@@ -105,6 +105,6 @@ resource "aws_security_group" "driftwatch_managed_test" {
         from_port   = 443
         to_port     = 443
         protocol    = "tcp"
-        cidr_blocks = ["10.0.0.0/8"]  # Restrict HTTPS to internal network only
+        cidr_blocks = ["10.0.0.0/8"]
     }
 }
