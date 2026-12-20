@@ -354,7 +354,7 @@ def test_cost_explorer_caching(monkeypatch):
     api_call_count = 0
 
     class MockCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             nonlocal api_call_count
             api_call_count += 1
             return {"ResultsByTime": [{"Total": {"UnblendedCost": {"Amount": "42.50"}}}]}
