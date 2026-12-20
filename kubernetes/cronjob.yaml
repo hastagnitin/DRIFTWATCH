@@ -43,9 +43,5 @@ spec:
           restartPolicy: OnFailure
           volumes:
           - name: terraform-state
-            # Option 1: Use a PVC containing the Terraform state file
             persistentVolumeClaim:
               claimName: driftwatch-tfstate
-            # Option 2: Use an S3 state URI instead of a local file:
-            #   Remove the volume/volumeMount above and change --state to:
-            #   - "s3://your-bucket/path/to/terraform.tfstate"
