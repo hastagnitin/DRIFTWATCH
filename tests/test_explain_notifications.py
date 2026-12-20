@@ -1,5 +1,6 @@
 import sys
 import pytest
+import requests
 from drift_engine.explain import get_deterministic_remediation_suggestion, get_drift_explanation
 from drift_engine.notifications import (
     _format_drift_results,
@@ -46,6 +47,36 @@ def test_explain_with_mock_groq_api(monkeypatch):
     monkeypatch.setattr("requests.post", lambda url, json, headers, timeout: MockResponse())
     explanation = get_drift_explanation("aws_security_group", "sg-123", {"ingress": {}}, "MODIFIED")
     assert "Potential security risk" in explanation
+
+def test_explain_disables_rejected_groq_key_once(monkeypatch, capsys):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-invalid-key-for-test")
+    attempts = []
+
+    class UnauthorizedResponse:
+        status_code = 401
+
+        def raise_for_status(self):
+            error = requests.exceptions.HTTPError("401 Unauthorized")
+            error.response = self
+            raise error
+
+        def json(self):
+            return {"error": {"message": "Invalid API Key"}}
+
+    def post(*args, **kwargs):
+        attempts.append(1)
+        return UnauthorizedResponse()
+
+    monkeypatch.setattr("drift_engine.explain.requests.post", post)
+
+    first = get_drift_explanation("aws_instance", "i-invalid-key", {}, "MODIFIED")
+    second = get_drift_explanation("aws_instance", "i-invalid-key-2", {}, "MODIFIED")
+
+    assert first == ""
+    assert second == ""
+    assert len(attempts) == 1
+    assert capsys.readouterr().err.count("Groq rejected GROQ_API_KEY") == 1
+
 
 def test_notifications_formatting():
     results = [
