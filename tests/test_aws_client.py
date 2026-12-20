@@ -153,7 +153,7 @@ def test_get_resource_cost_graceful_fallback(monkeypatch):
     clear_cost_cache()
 
     class ErrorCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             raise Exception("CE Service Unavailable")
 
     monkeypatch.setattr("drift_engine.aws_client.get_boto3_client", lambda s, profile=None, region=None: ErrorCE())
@@ -163,11 +163,11 @@ def test_get_resource_cost_graceful_fallback(monkeypatch):
 
 
 def test_get_resource_cost_sums_multiple_periods(monkeypatch):
-    """P2.3: Verify that get_resource_cost sums across ALL returned periods in the 30-day window."""
+    """Verify that get_resource_cost sums all returned daily periods."""
     clear_cost_cache()
 
     class MultiPeriodCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             return {
                 "ResultsByTime": [
                     {
@@ -199,7 +199,7 @@ def test_get_resource_cost_pagination(monkeypatch):
     calls = []
 
     class PaginatedCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             calls.append(kwargs)
             if "NextPageToken" not in kwargs:
                 return {
@@ -227,7 +227,7 @@ def test_get_resource_cost_distinguishes_no_data(monkeypatch):
     clear_cost_cache()
 
     class EmptyCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             return {"ResultsByTime": []}
 
     monkeypatch.setattr("drift_engine.aws_client.get_boto3_client", lambda s, profile=None, region=None: EmptyCE())
@@ -248,31 +248,31 @@ def test_get_resource_cost_query_unavailable_logs_stderr(monkeypatch, capsys):
     clear_cost_cache()
 
     class FailingCE:
-        def get_cost_and_usage(self, **kwargs):
-            raise RuntimeError("AccessDeniedException: not authorized to call ce:GetCostAndUsage")
+        def get_cost_and_usage_with_resources(self, **kwargs):
+            raise RuntimeError("AccessDeniedException: not authorized to call ce:GetCostAndUsageWithResources")
 
     monkeypatch.setattr("drift_engine.aws_client.get_boto3_client", lambda s, profile=None, region=None: FailingCE())
 
     cost = get_resource_cost("i-fail-perm")
+    get_resource_cost("i-fail-perm-2")
     assert cost is None
     assert get_resource_cost_status("i-fail-perm") == "unavailable"
 
     captured = capsys.readouterr()
-    assert "Failed to fetch cost for i-fail-perm" in captured.err
+    assert captured.err.count("Cost Explorer resource-level lookup unavailable") == 1
     assert "AccessDeniedException" in captured.err
 
     details = get_resource_cost_details("i-fail-perm")
     assert details["status"] == "unavailable"
     assert "AccessDeniedException" in details["error"]
 
-
 def test_get_resource_cost_utc_date_range(monkeypatch):
-    """P2.3: Date range passed to CE must span exactly 30 days in YYYY-MM-DD."""
+    """Resource-level Cost Explorer queries must stay within the 14-day API window."""
     clear_cost_cache()
     captured_kwargs = {}
 
     class InspectingCE:
-        def get_cost_and_usage(self, **kwargs):
+        def get_cost_and_usage_with_resources(self, **kwargs):
             captured_kwargs.update(kwargs)
             return {"ResultsByTime": []}
 
@@ -282,7 +282,9 @@ def test_get_resource_cost_utc_date_range(monkeypatch):
     time_period = captured_kwargs.get("TimePeriod", {})
     start = datetime.strptime(time_period["Start"], "%Y-%m-%d")
     end = datetime.strptime(time_period["End"], "%Y-%m-%d")
-    assert (end - start).days == 30
+    assert (end - start).days == 14
+    assert captured_kwargs["Granularity"] == "DAILY"
+    assert captured_kwargs["Filter"]["Dimensions"]["Key"] == "RESOURCE_ID"
 
 
 def test_get_boto3_session_with_profile(monkeypatch):
