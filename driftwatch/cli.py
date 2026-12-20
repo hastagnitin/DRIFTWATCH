@@ -16,6 +16,7 @@ from drift_engine.core import detect_drift, get_severity
 from drift_engine.aws_client import get_resource_cost, get_resource_cost_status
 from drift_engine.explain import get_drift_explanation, get_deterministic_remediation_suggestion
 from drift_engine.models import DriftResult, DriftType
+from drift_engine.tf_parser import DEFAULT_STATE_PATH
 from drift_engine.notifications import process_alerts
 from drift_engine.database import save_drift_to_db
 from drift_engine.remediation import process_remediation
@@ -172,7 +173,7 @@ def _render_report(results: list, total_scanned: int, profile: str = None, faile
 
         if r.drift_type == DriftType.UNMANAGED:
             if cost_status == "available" and cost_val is not None:
-                cost_str = f"+${cost_val:,.2f}/month (30-day estimate, untracked)"
+                cost_str = f"+${cost_val:,.2f} (last 14 days, untracked)"
             elif cost_status == "no_data":
                 cost_str = "no cost data"
             else:
@@ -184,11 +185,11 @@ def _render_report(results: list, total_scanned: int, profile: str = None, faile
             ai_text = get_drift_explanation(r.resource_type, r.resource_id, r.live_attributes, r.drift_type.value)
         elif r.diff:
             if cost_status == "available" and cost_val is not None:
-                typer.echo(f"  Severity: {severity} | Estimated 30d Cost: ${cost_val:,.2f}")
+                typer.echo(f"  Severity: {severity} | 14-day Cost: ${cost_val:,.2f}")
             elif cost_status == "no_data":
-                typer.echo(f"  Severity: {severity} | Estimated 30d Cost: no cost data")
+                typer.echo(f"  Severity: {severity} | 14-day Cost: no cost data")
             elif r.resource_type in ["aws_instance", "aws_db_instance", "aws_lambda_function"]:
-                typer.echo(f"  Severity: {severity} | Estimated 30d Cost: unavailable")
+                typer.echo(f"  Severity: {severity} | 14-day Cost: unavailable")
             else:
                 typer.echo(f"  Severity: {severity}")
 
@@ -235,7 +236,7 @@ def _render_json_report(results: list, total_scanned: int, region: str, state_pa
             ai_text = get_drift_explanation(r.resource_type, r.resource_id, diff_data, r.drift_type.value)
             r.ai_analysis = ai_text
 
-        # F4: Redact sensitive fields and omit raw attribute maps unless explicitly requested
+
         if include_raw:
             live_attrs = _redact_sensitive_dict(r.live_attributes or {})
             tf_attrs = _redact_sensitive_dict(r.tf_attributes or {})
@@ -271,7 +272,7 @@ def _render_json_report(results: list, total_scanned: int, region: str, state_pa
     return highest_severity_found, report
 
 def _dispatch_alerts(results: list, json_mode: bool = False):
-    # F8: In JSON mode, redirect integration prints to stderr to ensure stdout purity
+
     if json_mode:
         with contextlib.redirect_stdout(sys.stderr):
             process_alerts(results)
@@ -281,7 +282,7 @@ def _dispatch_alerts(results: list, json_mode: bool = False):
         save_drift_to_db(results)
 
 def _check_gate(highest_severity_found: str, fail_on: str = None, has_findings: bool = True):
-    # F7: Clean scans (no drift findings) must never fail the gate
+
     if not has_findings or highest_severity_found == "NONE":
         return
     if fail_on and highest_severity_found in SEVERITY_RANK and SEVERITY_RANK[highest_severity_found] >= SEVERITY_RANK.get(fail_on.upper(), 0):
@@ -294,7 +295,7 @@ def _check_gate(highest_severity_found: str, fail_on: str = None, has_findings: 
 @app.command()
 def scan(
     state: str = typer.Option(
-        "terraform/terraform.tfstate",
+        DEFAULT_STATE_PATH,
         help="Path or S3 URI to Terraform state file.",
         envvar="TF_STATE_PATH",
     ),
@@ -354,7 +355,7 @@ def scan(
 def explain(
     resource_id: str,
     state: str = typer.Option(
-        "terraform/terraform.tfstate",
+        DEFAULT_STATE_PATH,
         help="Path or S3 URI to Terraform state file.",
         envvar="TF_STATE_PATH",
     ),
@@ -402,7 +403,7 @@ def remediate(
     resource_id: str = typer.Argument(None, help="Resource ID to remediate (optional if --all is used)."),
     all_resources: bool = typer.Option(False, "--all", "-a", help="Remediate all detected drifted resources."),
     state: str = typer.Option(
-        "terraform/terraform.tfstate",
+        DEFAULT_STATE_PATH,
         help="Path or S3 URI to Terraform state file.",
         envvar="TF_STATE_PATH",
     ),
