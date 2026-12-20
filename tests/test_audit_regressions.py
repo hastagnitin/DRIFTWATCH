@@ -15,7 +15,7 @@ from drift_engine.explain import get_drift_explanation
 
 runner = CliRunner()
 
-# 1. Clean scans with every --fail-on threshold (F7)
+
 @pytest.mark.parametrize("threshold", ["LOW", "MEDIUM", "HIGH", "CRITICAL", "low", "medium", "high", "critical"])
 @pytest.mark.parametrize("output_format", ["text", "json"])
 def test_clean_scan_passes_all_fail_on_gates(monkeypatch, tmp_path, threshold, output_format):
@@ -35,7 +35,7 @@ def test_clean_scan_passes_all_fail_on_gates(monkeypatch, tmp_path, threshold, o
         assert data["highest_severity"] == "NONE"
 
 
-# 2. IPv6, prefix list, and security group reference changes (F2)
+
 def test_ipv6_security_group_change_is_detected():
     tf = {
         "ingress": [{
@@ -69,7 +69,7 @@ def test_prefix_list_and_sg_reference_changes_detected():
     assert "egress" in diff
 
 
-# 3. Saved-scan region forwarding into remediation (F1)
+
 def test_remediate_from_scan_passes_saved_region(monkeypatch, tmp_path):
     saved = tmp_path / "scan.json"
     saved.write_text(
@@ -88,7 +88,7 @@ def test_remediate_from_scan_passes_saved_region(monkeypatch, tmp_path):
     assert calls[0]["region"] == "eu-west-1"
 
 
-# 4. Resource ID collisions across types (F5)
+
 def test_resource_id_collision_across_types(tmp_path):
     state_content = {
         "version": 4,
@@ -114,7 +114,7 @@ def test_resource_id_collision_across_types(tmp_path):
     assert resources[("aws_s3_bucket", "shared-id")]["attributes"]["bucket"] == "shared-id"
 
 
-# 5. IAM trust and inline policy monitoring (F3)
+
 def test_iam_trust_policy_drift_detected():
     tf = {
         "assume_role_policy": '{"Version":"2012-10-17","Statement":[{"Action":"sts:AssumeRole","Principal":{"Service":"ec2.amazonaws.com"}}]}',
@@ -138,7 +138,7 @@ def test_iam_inline_policy_drift_detected():
     assert "inline_policies" in diff
 
 
-# 6. JSON stdout purity with integrations enabled (F8)
+
 def test_json_stdout_purity_with_integrations_enabled(monkeypatch, tmp_path):
     mock_results = [
         DriftResult(
@@ -151,7 +151,7 @@ def test_json_stdout_purity_with_integrations_enabled(monkeypatch, tmp_path):
     ]
     monkeypatch.setattr(cli, "_run_scan", lambda *args, **kwargs: (mock_results, 1))
 
-    # Enable mock integrations that print to stdout/stderr
+
     monkeypatch.setattr(cli, "process_alerts", lambda res: print("SLACK NOTIFICATION SENT TO STDOUT"))
     monkeypatch.setattr(cli, "save_drift_to_db", lambda res: print("DB LOG SAVED TO STDOUT"))
 
@@ -163,13 +163,13 @@ def test_json_stdout_purity_with_integrations_enabled(monkeypatch, tmp_path):
         ["scan", "--region", "us-east-1", "--state", str(state_file), "--output", "json"]
     )
     assert result.exit_code == 0
-    # stdout MUST be valid JSON and parseable with no leading/trailing non-JSON text
+
     data = json.loads(result.stdout)
     assert data["drift_count"] == 1
     assert data["results"][0]["resource_id"] == "i-test-pure"
 
 
-# 7. Sensitive JSON redaction (F4)
+
 def test_sensitive_json_redaction(monkeypatch, tmp_path):
     mock_results = [
         DriftResult(
@@ -188,7 +188,7 @@ def test_sensitive_json_redaction(monkeypatch, tmp_path):
     state_file = tmp_path / "state.json"
     state_file.write_text('{"version":4,"resources":[]}')
 
-    # Default scan --output json should redact sensitive diff and omit raw attribute maps
+
     result = runner.invoke(
         cli.app,
         ["scan", "--region", "us-east-1", "--state", str(state_file), "--output", "json"]
@@ -197,13 +197,13 @@ def test_sensitive_json_redaction(monkeypatch, tmp_path):
     data = json.loads(result.stdout)
     res = data["results"][0]
 
-    # Diff should have sensitive values redacted
+
     assert res["diff"]["master_password"] == "[REDACTED]"
-    # Raw attribute maps should be omitted by default
+
     assert res["live_attributes"] == {}
     assert res["tf_attributes"] == {}
 
-    # With --include-raw, attribute maps are included but sensitive values are redacted
+
     result_raw = runner.invoke(
         cli.app,
         ["scan", "--region", "us-east-1", "--state", str(state_file), "--output", "json", "--include-raw"]
@@ -215,7 +215,7 @@ def test_sensitive_json_redaction(monkeypatch, tmp_path):
     assert res_raw["live_attributes"]["allocated_storage"] == 20
 
 
-# 8. Provider retry/backoff on rate limits (F19)
+
 def test_groq_retry_on_429_rate_limit(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gsk-mock-key")
 
@@ -256,14 +256,14 @@ def test_groq_retry_on_429_rate_limit(monkeypatch):
     assert attempts == 2
 
 
-# 9. Split vs combined CIDRs normalization (F17)
+
 def test_split_vs_combined_cidrs_merge():
-    # Split representation: two rules with different CIDR blocks
+
     split_rules = [
         {"from_port": 80, "to_port": 80, "protocol": "tcp", "cidr_blocks": ["10.0.0.0/8"]},
         {"from_port": 80, "to_port": 80, "protocol": "tcp", "cidr_blocks": ["192.168.0.0/16"]}
     ]
-    # Combined representation: one rule with both CIDR blocks
+
     combined_rules = [
         {"from_port": 80, "to_port": 80, "protocol": "tcp", "cidr_blocks": ["192.168.0.0/16", "10.0.0.0/8"]}
     ]
@@ -276,7 +276,7 @@ def test_split_vs_combined_cidrs_merge():
     assert "ingress" not in diff
 
 
-# 10. Importability from built wheel (F12)
+
 def test_drift_engine_importable_from_installed_package():
     import drift_engine
     assert hasattr(drift_engine, "detect_drift")
